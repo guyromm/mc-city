@@ -91,7 +91,12 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - Task notes wake NOBODY (resource-manager, 11-15: a #288/1 note sat 40 min). Anything another agent must act on goes as
   a board message (`board post --to H` / `board reply`), optionally also as a note for the record.
 
-## Code review (#119/25)
-Never commit straight to `main` (the default branch, = GitHub's). Commit to `dev` or `feat/<topic>`, `git push origin <b>`,
-`board review submit --branch <b> --task 119/25 --title ...` (prints the review URL for guy). Merge into main only after guy
-approves on https://board.webgma.co.il/reviews, push main, then `board review merged ID --sha SHA`.
+## Code review (#119/25): DEPLOY FIRST, REVIEW AFTER (guy 11-30, board #5819; replaces "merge when approved")
+1. Commit to `dev` (or `feat/<topic>`), never straight onto `main`. Merge it into `main` (`git merge --no-ff`), push both.
+2. Put it live right away (build/restart the worker, apply the migration + `pg_schema_dump.py`) and check that it works.
+3. Then `board review submit --branch main --base <the commit before the change> --task 119/25 --title ... -m "<what
+   changed and why; says it is ALREADY LIVE>"`, then `board review merged ID --sha <merge commit>`.
+- guy reads it afterwards: "approve" = it stays; "request changes" = fix forward (a new change, live, a new revision).
+- An open review is never a reason to keep a finished change off the live system. Still guy's explicit yes FIRST:
+  product choices, credentials, money, destructive or irreversible steps.
+- One review per change; sql/migrations + schema dump (+ sql/config, if config tables ever exist) in the same commit.
