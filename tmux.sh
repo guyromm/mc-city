@@ -36,16 +36,17 @@ WORKERS[status]="bash -c 'cd $DIR; while true; do date; set -a; source .env; set
 # -Xmx256m (self-inspection 11-25): without it the JVM may grow to 1/4 of RAM (16 GB); RSS rose 120->163 MB in 2 days.
 WORKERS[xbox]="bash -c 'cd $HOME/mcxb; while true; do date; java -Xmx256m -jar MCXboxBroadcastStandalone.jar < /dev/null; echo xbox exited \$?, restarting in 30s; sleep 30; done'"
 # map: scripts/render-map.sh (uNmINeD) -> web/static/map/ = https://minecraft.webgma.co.il/map/, every MAP_EVERY s (1 h)
-WORKERS[map]="bash -c 'cd $DIR; while true; do date; PYBIN=$PYBIN bash scripts/render-map.sh || echo map render FAILED; sleep \${MAP_EVERY:-3600}; done'"
+WORKERS[map]="bash -c 'cd $DIR; while true; do date; PYBIN=$PYBIN nice -n 15 ionice -c3 bash scripts/render-map.sh || echo map render FAILED; sleep \${MAP_EVERY:-3600}; done'"
 # claude-ui registers its own workers (voice-relay) and notify_claude
 source "$DIR/claude-ui/tmux.sh"
 workers(){ for w in "${!WORKERS[@]}"; do echo "$w"; done | sort; }
 
 start() {
+    # PGAPPNAME: every DB session of a worker shows as minecraft.<worker> in pg_stat_activity (board #6224 b)
     local w="$1"; [ -n "${WORKERS[$w]}" ] || { echo "no worker '$w'"; return 1; }
     tmux has-session -t "$SESSION" 2>/dev/null || create_claude
     tmux kill-window -t "$SESSION:w-$w" 2>/dev/null
-    tmux new-window -d -t "$SESSION" -n "w-$w" "umask 022; bash -c '${WORKERS[$w]//\'/\'\\\'\'} 2>&1 | tee -a $LOGDIR/$w.log'"
+    tmux new-window -d -t "$SESSION" -n "w-$w" "umask 022; export PGAPPNAME=minecraft.$w; bash -c '${WORKERS[$w]//\'/\'\\\'\'} 2>&1 | tee -a $LOGDIR/$w.log'"
     echo "started $w in $SESSION:w-$w (log: logs/$w.log)"
 }
 stop() { tmux kill-window -t "$SESSION:w-$1" 2>/dev/null && echo "stopped $1"; }
