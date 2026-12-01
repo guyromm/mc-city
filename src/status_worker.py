@@ -87,7 +87,7 @@ def check():
 
 
 def main():
-    with psycopg.connect(os.environ.get("DBURI", "postgresql:///minecraft"), autocommit=True) as db:
+    with psycopg.connect(os.environ["DBURI"], autocommit=True) as db:  # no fallback: a missing DBURI fails loudly
         last_slow, ver = 0.0, None
         while True:
             st = check()
