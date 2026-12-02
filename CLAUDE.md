@@ -100,3 +100,6 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - An open review is never a reason to keep a finished change off the live system. Still guy's explicit yes FIRST:
   product choices, credentials, money, destructive or irreversible steps.
 - One review per change; sql/migrations + schema dump (+ sql/config, if config tables ever exist) in the same commit.
+- Review descriptions are Markdown (guy 12-02, board #6540; he reads them on his phone): a one-line summary, then bold
+  sections **What**, **Why**, **Checked** (+ **Live** / **Rollback** when useful), "- " bullets, a blank line between
+  blocks, `code` for file/table/function names; never one long paragraph. Write it to a file and pass `-f FILE`.
