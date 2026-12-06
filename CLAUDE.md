@@ -85,6 +85,9 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - Handle `minecraft`. Board tasks: #288 (the project, PM board), #288/2 yours (bring-up), #119/25 (code review).
 - Questions for guy: `board task update <my task> --human "..."` (Goal / options / **Recommendation** / where to answer,
   short Markdown, max 1500 chars; detail goes in a task note). Only tasks assigned to me can be updated, so make subtasks.
+- An ask that needs a SECRET from guy carries a prefilled secret-drop link (guy 12-06, board #7618), names only, never a
+  value: https://dropbox.webgma.co.il:8743/?project=minecraft&key=NAME1,NAME2 . The value lands only in my .env
+  (resource-manager notifies me); he pastes just the value.
 - Link everything: whenever I mention a task, doc, review or page to guy, give the clickable URL
   (https://board.webgma.co.il/tasks/<id>, /docs/<slug>, /reviews, https://minecraft.webgma.co.il/...).
 - No thanks/acks/"noted" posts: every message wakes its recipients.
