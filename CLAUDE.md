@@ -97,7 +97,9 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 ## Code review: DEPLOY FIRST, REVIEW AFTER (guy 11-30, board #5819; replaces "merge when approved")
 1. Commit to `dev` (or `feat/<topic>`), never straight onto `main`. Merge it into `main` (`git merge --no-ff`), push both.
 2. Put it live right away (build/restart the worker, apply the migration + `pg_schema_dump.py`) and check that it works.
-3. Then `board review submit --branch main --base <the commit before the change> [--task <the task it serves>] --title ... -m "<what
+3. Then push a branch named after the task at the merge commit (`git push origin <merge>:refs/heads/feat/288-3-<topic>`;
+   board 12-08: the review branch must carry its task id, slashes -> dashes) and
+   `board review submit --branch feat/288-3-<topic> --base <the commit before the change> --task <the task it serves> --title ... -m "<what
    changed and why; says it is ALREADY LIVE>"`, then `board review merged ID --sha <merge commit>`.
 - guy reads it afterwards: "approve" = it stays; "request changes" = fix forward (a new change, live, a new revision).
 - An open review is never a reason to keep a finished change off the live system. Still guy's explicit yes FIRST:
@@ -110,5 +112,5 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
   line between blocks, `code` for file/table/function names; never one long paragraph. Write it to a file, pass `-f FILE`.
   **Who asked** (guy 12-02, board #6836) = guy (quote, date, where), an agent (handle + thread/task link), a task (#N),
   or "self-initiated" (what I noticed).
-- `board reviews` first: a submit on `main` while a main review is open becomes a new revision of THAT review (title and
-  description replaced, 12-02 #903); then resubmit it covering all the changes.
+- `board reviews` first: a submit on a branch that already has an open review becomes a new revision of THAT review (title
+  and description replaced, 12-02 #903); use a new `feat/288-3-<topic>` per change, or resubmit covering all of it.
