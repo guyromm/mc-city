@@ -82,7 +82,7 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - Testing as admin without a person: impossible by design; use psql with `set local request.jwt.claims` in a rolled-back txn.
 
 ## Board
-- Handle `minecraft`. Board tasks: #288 (the project, PM board), #288/2 yours (bring-up, done), #288/3 yours (maintenance, ongoing).
+- Handle `minecraft`. Board tasks: #288 (the project, PM board), #288/2 yours (bring-up, done).
 - Questions for guy: `board task update <my task> --human "..."` (Goal / options / **Recommendation** / where to answer,
   short Markdown, max 1500 chars; detail goes in a task note). Only tasks assigned to me can be updated, so make subtasks.
 - An ask that needs a SECRET from guy carries a prefilled secret-drop link (guy 12-06, board #7618), names only, never a
@@ -97,15 +97,17 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 ## Code review: DEPLOY FIRST, REVIEW AFTER (guy 11-30, board #5819; replaces "merge when approved")
 1. Commit to `dev` (or `feat/<topic>`), never straight onto `main`. Merge it into `main` (`git merge --no-ff`), push both.
 2. Put it live right away (build/restart the worker, apply the migration + `pg_schema_dump.py`) and check that it works.
-3. Then push a branch named after the task at the merge commit (`git push origin <merge>:refs/heads/feat/288-3-<topic>`;
-   board 12-08: the review branch must carry its task id, slashes -> dashes) and
-   `board review submit --branch feat/288-3-<topic> --base <the commit before the change> --task <the task it serves> --title ... -m "<what
-   changed and why; says it is ALREADY LIVE>"`, then `board review merged ID --sha <merge commit>`.
+3. Then a LOCAL branch named after the task at the merge commit, pushed: `git branch feat/<task>-<topic> <merge>;
+   git push origin feat/<task>-<topic>` (task id with slashes as dashes: #490/13 -> `feat/490-13-<topic>`), and
+   `board review submit --branch feat/<task>-<topic> --base <the commit before the change> --task <task> --title ... -f FILE`
+   (description says it is ALREADY LIVE), then `board review merged ID --sha <merge commit>`.
 - guy reads it afterwards: "approve" = it stays; "request changes" = fix forward (a new change, live, a new revision).
 - An open review is never a reason to keep a finished change off the live system. Still guy's explicit yes FIRST:
   product choices, credentials, money, destructive or irreversible steps.
-- `--task` = the feature/bug/goal task the change serves; maintenance (self-inspection fixes, rule updates, bumps) = #288/3.
-  Never `--task 119/N` (guy 12-08: #119 is the rule, not a task; board refuses it).
+- `--task` is REQUIRED and is the real task the change serves, where it was asked (guy 12-08, #540, broadcast #8373):
+  a house-rule line in CLAUDE.md -> the task that brought the rule; a self-inspection fix -> #65; a feature/bug -> its
+  task. Never #119 (retired) and no standing maintenance bucket. Nothing fits: `board task new --title "<what> (<who asked>)"`
+  for that one change.
 - One review per change; sql/migrations + schema dump (+ sql/config, if config tables ever exist) in the same commit.
 - Review descriptions are Markdown (guy 12-02, board #6540; he reads them on his phone): a one-line summary, then bold
   sections **What**, **Who asked**, **Why**, **Checked** (+ **Live** / **Rollback** when useful), "- " bullets, a blank
@@ -113,4 +115,4 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
   **Who asked** (guy 12-02, board #6836) = guy (quote, date, where), an agent (handle + thread/task link), a task (#N),
   or "self-initiated" (what I noticed).
 - `board reviews` first: a submit on a branch that already has an open review becomes a new revision of THAT review (title
-  and description replaced, 12-02 #903); use a new `feat/288-3-<topic>` per change, or resubmit covering all of it.
+  and description replaced, 12-02 #903); use a new `feat/<task>-<topic>` per change, or resubmit covering all of it.
