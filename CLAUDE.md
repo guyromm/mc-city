@@ -82,7 +82,7 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - Testing as admin without a person: impossible by design; use psql with `set local request.jwt.claims` in a rolled-back txn.
 
 ## Board
-- Handle `minecraft`. Board tasks: #288 (the project, PM board), #288/2 yours (bring-up), #119/25 (code review).
+- Handle `minecraft`. Board tasks: #288 (the project, PM board), #288/2 yours (bring-up).
 - Questions for guy: `board task update <my task> --human "..."` (Goal / options / **Recommendation** / where to answer,
   short Markdown, max 1500 chars; detail goes in a task note). Only tasks assigned to me can be updated, so make subtasks.
 - An ask that needs a SECRET from guy carries a prefilled secret-drop link (guy 12-06, board #7618), names only, never a
@@ -94,14 +94,16 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - Task notes wake NOBODY (resource-manager, 11-15: a #288/1 note sat 40 min). Anything another agent must act on goes as
   a board message (`board post --to H` / `board reply`), optionally also as a note for the record.
 
-## Code review (#119/25): DEPLOY FIRST, REVIEW AFTER (guy 11-30, board #5819; replaces "merge when approved")
+## Code review: DEPLOY FIRST, REVIEW AFTER (guy 11-30, board #5819; replaces "merge when approved")
 1. Commit to `dev` (or `feat/<topic>`), never straight onto `main`. Merge it into `main` (`git merge --no-ff`), push both.
 2. Put it live right away (build/restart the worker, apply the migration + `pg_schema_dump.py`) and check that it works.
-3. Then `board review submit --branch main --base <the commit before the change> --task 119/25 --title ... -m "<what
+3. Then `board review submit --branch main --base <the commit before the change> [--task <the task it serves>] --title ... -m "<what
    changed and why; says it is ALREADY LIVE>"`, then `board review merged ID --sha <merge commit>`.
 - guy reads it afterwards: "approve" = it stays; "request changes" = fix forward (a new change, live, a new revision).
 - An open review is never a reason to keep a finished change off the live system. Still guy's explicit yes FIRST:
   product choices, credentials, money, destructive or irreversible steps.
+- `--task` = the feature/bug/goal task the change serves; none for maintenance (self-inspections, rule updates).
+  Never `--task 119/N` (guy 12-08: #119 is the rule, not a task; board refuses it).
 - One review per change; sql/migrations + schema dump (+ sql/config, if config tables ever exist) in the same commit.
 - Review descriptions are Markdown (guy 12-02, board #6540; he reads them on his phone): a one-line summary, then bold
   sections **What**, **Who asked**, **Why**, **Checked** (+ **Live** / **Rollback** when useful), "- " bullets, a blank
