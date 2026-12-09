@@ -107,14 +107,16 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - `--task` is REQUIRED and is the real task the change serves, where it was asked (guy 12-08, #540, broadcast #8373):
   a house-rule line in CLAUDE.md -> the task that brought the rule; a self-inspection fix -> #65; a feature/bug -> its
   task. House rules have SHARED tasks, never a per-agent rule task (#8391): #570 deploy first, #571 SQL layout, #572 review
-  Markdown + Who asked, #573 small models, #574 pruning, #575 no host/port fallbacks + tmux.sh bare-run safety, #307
+  Markdown + Who asked (+ #703 Expected result), #573 small models, #574 pruning, #575 no host/port fallbacks + tmux.sh bare-run safety, #307
   secret-drop, #308 named logins, #546 claude-ui fixes, #540 this rule. Never #119 (retired) and no maintenance bucket. Nothing fits: `board task new --title "<what> (<who asked>)"`
   for that one change.
 - One review per change; sql/migrations + schema dump (+ sql/config, if config tables ever exist) in the same commit.
 - Review descriptions are Markdown (guy 12-02, board #6540; he reads them on his phone): a one-line summary, then bold
-  sections **What**, **Who asked**, **Why**, **Checked** (+ **Live** / **Rollback** when useful), "- " bullets, a blank
-  line between blocks, `code` for file/table/function names; never one long paragraph. Write it to a file, pass `-f FILE`.
+  sections **What**, **Expected result**, **Who asked**, **Why**, **Checked** (+ **Live** / **Rollback** when useful),
+  "- " bullets, a blank line between blocks, `code` for file/table/function names; never one long paragraph. Write it to a file, pass `-f FILE`.
   **Who asked** (guy 12-02, board #6836) = guy (quote, date, where), an agent (handle + thread/task link), a task (#N),
   or "self-initiated" (what I noticed).
+  **Expected result** (guy 12-09, #703) = what anyone should see or get once it's live (a page, a number, a behaviour),
+  in plain words.
 - `board reviews` first: a submit on a branch that already has an open review becomes a new revision of THAT review (title
   and description replaced, 12-02 #903); use a new `feat/<task>-<topic>` per change, or resubmit covering all of it.
