@@ -8,6 +8,7 @@
 #      BACKUP_SB_USER / BACKUP_SB_HOST are in .env; skipped with a warning until guy creates it
 #   3. restore test: pg_restore into $RESTORE_DB (default minecraft_test, the scratch DB, emptied first)
 #      and compare per-table row counts with the source
+#   Rotation never leaves zero copies: old files go only after today's is written (and, offsite, sha256-verified).
 # Exit non-zero on any failure, and tell the Claude pane. Status line appended to logs/backup.status.
 #   bash backup.sh [--no-offsite] [--no-restore]
 set -uo pipefail
@@ -18,6 +19,11 @@ BK="$DIR/backups"; mkdir -p "$BK" "$DIR/logs"; chmod 700 "$BK"
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"; RESTORE_DB="${RESTORE_DB:-minecraft_test}"
 stamp=$(date -u +%Y%m%d-%H%M); f="$BK/minecraft-$stamp.dump"; status=ok; notes=()
 fail() { status=FAIL; notes+=("$*"); echo "FAIL: $*" >&2; }
+# rotate: only once today's file of that kind exists (guy 12-13: "keep a dump at all times"), and always keep the
+# KEEP_DAYS newest whatever their age. prune_local <prefix> <suffix> <new file>
+prune_local() { [ -s "$3" ] || return 0
+  ls -1t "$BK"/"$1"-*"$2" 2>/dev/null | tail -n +$((KEEP_DAYS + 1)) | while read -r old; do
+    [ -n "$(find "$old" -mtime +"$KEEP_DAYS")" ] && rm -f "$old" "$old".sha256 "$old".counts; done; }
 
 # per-table row counts over every user schema the owner can see
 counts_sql="select coalesce(string_agg(format('%s.%s=%s', s, t, (xpath('/row/c/text()', query_to_xml(format('select count(*) c from %I.%I', s, t), false, true, '')))[1]::text), ' ' order by s, t), '') from (select schemaname s, tablename t from pg_tables where schemaname not in ('pg_catalog','information_schema')) x"
@@ -26,7 +32,7 @@ if pg_dump -Fc --no-owner "$DBURI" -f "$f.part" && mv "$f.part" "$f"; then
   chmod 600 "$f"; sha256sum "$f" | awk '{print $1}' > "$f.sha256"; echo "$src_counts" > "$f.counts"
   notes+=("dump $(basename "$f") $(du -h "$f" | cut -f1)")
 else rm -f "$f.part"; fail "pg_dump"; fi
-find "$BK" -name 'minecraft-*.dump*' -mtime +"$KEEP_DAYS" -delete
+prune_local minecraft .dump "$f"
 
 # 1b. world
 if [ -d "${MC_BDS:-$HOME/mc-bds}/server/worlds/claude_build" ]; then
@@ -35,7 +41,7 @@ if [ -d "${MC_BDS:-$HOME/mc-bds}/server/worlds/claude_build" ]; then
     chmod 600 "$w"; sha256sum "$w" | awk '{print $1}' > "$w.sha256"; notes+=("world $(basename "$w") ($r)")
   else fail "world backup: $r"; fi
 else notes+=("world SKIPPED (no BDS world yet)"); status=${status/ok/warn}; fi
-find "$BK" -name 'world-*.tgz*' -mtime +"$KEEP_DAYS" -delete
+prune_local world .tgz "${w:-}"
 
 # 1c. secrets bundle (#276/1, doc:infra-map): .env, SSH key, board token, Xbox login token -> encrypted straight to the ONE
 #     recovery key (guy holds the private key; this host can write the bundle but never read it back). tar | age: no
@@ -48,13 +54,19 @@ s="$BK/secrets-$stamp.tar.gz.age"; rcp=(-r "$RECOVERY_KEY"); for k in ${BACKUP_A
 if [ -x "$AGE" ] && tar czf - -C "$HOME" "${have[@]}" | "$AGE" "${rcp[@]}" -o "$s.part" && mv "$s.part" "$s"; then
   chmod 600 "$s"; sha256sum "$s" | awk '{print $1}' > "$s.sha256"; notes+=("secrets $(basename "$s") (${#have[@]} files, age)")
 else rm -f "$s.part"; fail "secrets bundle (age at $AGE)"; fi
-find "$BK" -name 'secrets-*.tar.gz.age*' -mtime +"$KEEP_DAYS" -delete
+prune_local secrets .tar.gz.age "$s"
 
 # 2. offsite
 if [[ " $* " != *" --no-offsite "* ]]; then
   if [ -n "${BACKUP_SB_USER:-}" ] && [ -n "${BACKUP_SB_HOST:-}" ] && [ -f "$f" ]; then
-    if rsync -a --delete -e "ssh -p 23 -i $HOME/.ssh/id_ed25519 -o BatchMode=yes" \
-         "$BK/" "$BACKUP_SB_USER@$BACKUP_SB_HOST:minecraft/"; then notes+=("offsite ok")
+    # upload WITHOUT deleting; check today's files' sha256 on the box; only then mirror the local rotation (--delete)
+    SSH=(ssh -p 23 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes); SB="$BACKUP_SB_USER@$BACKUP_SB_HOST"
+    if rsync -a -e "${SSH[*]}" "$BK/" "$SB:minecraft/"; then
+      bad=""; for x in "$f" "${w:-}" "$s"; do [ -s "$x" ] && [ -s "$x.sha256" ] || continue
+        [ "$("${SSH[@]}" "$SB" "sha256sum minecraft/$(basename "$x")" | awk '{print $1}')" = "$(cat "$x.sha256")" ] || bad+=" $(basename "$x")"; done
+      if [ -z "$bad" ]; then
+        rsync -a --delete -e "${SSH[*]}" "$BK/" "$SB:minecraft/" && notes+=("offsite ok (sha256 verified)") || fail "offsite rotation rsync"
+      else fail "offsite sha256 mismatch:$bad (old copies kept)"; fi
     else fail "offsite rsync"; fi
   else notes+=("offsite SKIPPED (no BACKUP_SB_* in .env yet)"); status=${status/ok/warn}; fi
 fi
