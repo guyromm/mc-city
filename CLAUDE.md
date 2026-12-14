@@ -85,6 +85,10 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - Handle `minecraft`. Board tasks: #288 (the project, PM board), #288/2 yours (bring-up, done).
 - Questions for guy: `board task update <my task> --human "..."` (Goal / options / **Recommendation** / where to answer,
   short Markdown, max 1500 chars; detail goes in a task note). Only tasks assigned to me can be updated, so make subtasks.
+- Anything WAITING ON GUY shows on the board as "needs you" (guy 12-14, board #11030), even if it came up in my chat, the
+  web UI or a terminal: `board task update N --status blocked --human "..." --urgency urgent|soon|whenever` (open a task
+  if none); the text starts with the goal, then options + recommendation, and says where he acts ("in minecraft's chat").
+  Once he answers: `board task update N --no-human` and set the status back. Asking only in the conversation is not enough.
 - An ask that needs a SECRET from guy carries a prefilled secret-drop link (guy 12-06, board #7618), names only, never a
   value: https://dropbox.webgma.co.il:8743/?project=minecraft&key=NAME1,NAME2 . The value lands only in my .env
   (resource-manager notifies me); he pastes just the value.
