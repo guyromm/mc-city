@@ -67,7 +67,10 @@ if [[ " $* " != *" --no-offsite "* ]]; then
       if [ -z "$bad" ]; then
         rsync -a --delete -e "${SSH[*]}" "$BK/" "$SB:minecraft/" && notes+=("offsite ok (sha256 verified)") || fail "offsite rotation rsync"
       else fail "offsite sha256 mismatch:$bad (old copies kept)"; fi
-    else fail "offsite rsync"; fi
+      sbcheck=(--ok -m "rsync + sha256 over the sub-account key")
+    else fail "offsite rsync"; sbcheck=(--fail -m "rsync to the Storage Box failed (key login or box down)"); fi
+    # the Storage Box login, in the board's central login health (guy 12-15, #65/30): it alerts on fail or 2 silent days
+    "$HOME/.local/bin/board" login-check storagebox "${sbcheck[@]}" --every "1 day" >/dev/null 2>&1 || notes+=("login-check not recorded")
   else notes+=("offsite SKIPPED (no BACKUP_SB_* in .env yet)"); status=${status/ok/warn}; fi
 fi
 
