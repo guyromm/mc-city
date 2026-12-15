@@ -7,8 +7,12 @@ restarts it. A dead BDS is not an error: it is written as online=false.
 Also keeps the operators: BDS keys permissions.json by xuid, known only once a player has connected, so every name in
 MC_OPERATORS (comma-separated, from .env) that shows up in a "Player connected: NAME, xuid: X" line is written into
 permissions.json as operator and applied with `permission reload`.
+
+And watches the one outside login that can expire unseen, the Xbox account behind the console listing: if
+~/mcxb/logs/latest.log stops updating for 10 min or asks for a microsoft.com/link sign-in, it tells the Claude pane
+(once per incident), which then flags guy with --human (he signs in, never me).
 """
-import json, os, re, socket, sys, time
+import json, os, re, shlex, socket, sys, time
 from pathlib import Path
 import psycopg
 
@@ -19,6 +23,8 @@ STATE = HOME / "agent/city/state.json"
 PROPS = HOME / "mc-bds/server/server.properties"
 SERVER_LOG = HOME / "mc-bds/server.log"
 PERMS = HOME / "mc-bds/server/permissions.json"
+XBOX_LOG = HOME / "mcxb/logs/latest.log"
+XBOX_STALE = 600   # MCXboxBroadcast logs "Updated session!" every ~30 s; 10 min of silence = the console listing is down
 OPERATORS = {n.strip().lower() for n in os.environ.get("MC_OPERATORS", "").split(",") if n.strip()}
 
 
@@ -77,6 +83,27 @@ def sync_operators():
     print("operator:", ", ".join(f"{n} ({x})" for x, n in add), flush=True)
 
 
+def xbox_problem():
+    """The outside login (Xbox account AiryCargo2793): silence in its log, or a microsoft.com/link sign-in request."""
+    try:
+        age = time.time() - XBOX_LOG.stat().st_mtime
+        with XBOX_LOG.open("rb") as f:
+            f.seek(max(0, XBOX_LOG.stat().st_size - 20000)); tail = f.read()
+    except OSError as e:
+        return f"no xbox log ({e.__class__.__name__})"
+    last_ok = tail.rfind(b"Updated session!")
+    if re.search(rb"microsoft\.com/link", tail[last_ok + 1:] if last_ok >= 0 else tail):
+        return "Xbox login needs guy: a microsoft.com/link sign-in code is in ~/mcxb/logs/latest.log"
+    if age > XBOX_STALE:
+        return f"xbox log silent for {int(age // 60)} min (session not updating)"
+    return None
+
+
+def notify(msg):
+    """One line into the Claude pane (tmux.sh notify_claude), same as backup.sh failures."""
+    os.system("bash -c 'source \"$HOME/tmux.sh\" >/dev/null 2>&1 && notify_claude \"$0\"' " + shlex.quote(msg))
+
+
 def check():
     try:
         ping, players, tour = mcs({"op": "ping"}, {"op": "players"}, {"op": "tour_status"})
@@ -88,11 +115,15 @@ def check():
 
 def main():
     with psycopg.connect(os.environ["DBURI"], autocommit=True) as db:  # no fallback: a missing DBURI fails loudly
-        last_slow, ver = 0.0, None
+        last_slow, ver, xbox_alerted = 0.0, None, None
         while True:
             st = check()
             if time.time() - last_slow >= SLOW:      # these read up to 2 MB of server.log
                 sync_operators(); ver = version() or ver; last_slow = time.time()
+                xp = xbox_problem()                  # alert once per incident, and once when it recovers
+                if xp and not xbox_alerted: notify(f"status: {xp}"); print("xbox:", xp, flush=True)
+                elif not xp and xbox_alerted: notify("status: xbox session updating again")
+                xbox_alerted = xp
             db.execute("""UPDATE minecraft.server_status SET online=%(online)s, players=%(players)s, tour=%(tour)s,
                             version=coalesce(%(version)s, version), max_players=%(max)s, plots_built=%(plots)s,
                             online_since=CASE WHEN NOT %(online)s THEN NULL WHEN online THEN online_since ELSE now() END,
