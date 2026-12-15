@@ -9,10 +9,10 @@ MC_OPERATORS (comma-separated, from .env) that shows up in a "Player connected: 
 permissions.json as operator and applied with `permission reload`.
 
 And watches the one outside login that can expire unseen, the Xbox account behind the console listing: if
-~/mcxb/logs/latest.log stops updating for 10 min or asks for a microsoft.com/link sign-in, it tells the Claude pane
-(once per incident), which then flags guy with --human (he signs in, never me).
+~/mcxb/logs/latest.log stops updating for 10 min or asks for a microsoft.com/link sign-in, it records
+`board login-check xbox --fail` (ok hourly otherwise); the board alerts (#65/30), I flag guy with --human (he signs in, never me).
 """
-import json, os, re, shlex, socket, sys, time
+import json, os, re, socket, subprocess, sys, time
 from pathlib import Path
 import psycopg
 
@@ -99,9 +99,19 @@ def xbox_problem():
     return None
 
 
-def notify(msg):
-    """One line into the Claude pane (tmux.sh notify_claude), same as backup.sh failures."""
-    os.system("bash -c 'source \"$HOME/tmux.sh\" >/dev/null 2>&1 && notify_claude \"$0\"' " + shlex.quote(msg))
+XBOX_REPORT = 3600   # board login-check period: ok once an hour, a change at once (board alerts on fail / 2x silence)
+
+
+def login_check(problem):
+    """Report the Xbox login to the board's central login health (guy 12-15, #65/30); board does the alerting."""
+    cmd = ["board", "login-check", "xbox", "--fail" if problem else "--ok", "--every", "1 hour",
+           "-m", problem or "console listing session updating"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        if r.returncode: print("login-check failed:", (r.stderr or r.stdout).strip()[:200], flush=True)
+        return r.returncode == 0
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("login-check failed:", e, flush=True); return False
 
 
 def check():
@@ -115,15 +125,15 @@ def check():
 
 def main():
     with psycopg.connect(os.environ["DBURI"], autocommit=True) as db:  # no fallback: a missing DBURI fails loudly
-        last_slow, ver, xbox_alerted = 0.0, None, None
+        last_slow, ver, xbox_last, xbox_sent = 0.0, None, "unset", 0.0
         while True:
             st = check()
             if time.time() - last_slow >= SLOW:      # these read up to 2 MB of server.log
                 sync_operators(); ver = version() or ver; last_slow = time.time()
-                xp = xbox_problem()                  # alert once per incident, and once when it recovers
-                if xp and not xbox_alerted: notify(f"status: {xp}"); print("xbox:", xp, flush=True)
-                elif not xp and xbox_alerted: notify("status: xbox session updating again")
-                xbox_alerted = xp
+                xp = xbox_problem()                  # report a change at once, otherwise hourly
+                if (xp != xbox_last or time.time() - xbox_sent >= XBOX_REPORT) and login_check(xp):
+                    if xp != xbox_last: print("xbox:", xp or "ok", flush=True)
+                    xbox_last, xbox_sent = xp, time.time()
             db.execute("""UPDATE minecraft.server_status SET online=%(online)s, players=%(players)s, tour=%(tour)s,
                             version=coalesce(%(version)s, version), max_players=%(max)s, plots_built=%(plots)s,
                             online_since=CASE WHEN NOT %(online)s THEN NULL WHEN online THEN online_since ELSE now() END,
