@@ -6,4 +6,4 @@
 </script>
 
 <svelte:head><title>Claude — Claude Builds</title></svelte:head>
-<ClaudePage pgrst={PGRST} {getToken} {refreshToken} {isAdmin} loginUrl="/auth/login?next=" title={null} />
+<ClaudePage pgrst={PGRST} {getToken} {refreshToken} {isAdmin} loginUrl="/auth/login?next=" title={null} summaryUrl="https://board.webgma.co.il/summary/minecraft" />
