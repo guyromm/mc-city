@@ -44,6 +44,8 @@ export function getToken() {
   return c && c.exp * 1000 > Date.now() ? sso.token : null;
 }
 export const isAdmin = () => claims(getToken() || '')?.role === AUTH_ROLE;
+// handed over by /auth/token to admins only (never a literal in the public bundle)
+export const summaryUrl = () => (isAdmin() ? sso?.summaryUrl ?? null : null);
 export const session = () => (getToken() ? { name: sso.user?.name || sso.user?.username } : null);
 // Signs out of this site only. The auth session itself ends at https://auth.webgma.co.il/.
 export async function logout() {
