@@ -11,7 +11,7 @@
 {@render children()}
 
 <!-- claude-ui chat on every page, admins only (it re-checks isAdmin() itself) -->
-<ClaudeDock pgrst={PGRST} {getToken} {refreshToken} {isAdmin} hidden={page.url.pathname.startsWith('/claude')} />
+<ClaudeDock pgrst={PGRST} {getToken} {refreshToken} {isAdmin} hidden={page.url.pathname.startsWith('/claude')} summaryUrl="https://board.webgma.co.il/summary/minecraft" />
 
 <style>
   :global(:root) {
