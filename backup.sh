@@ -69,8 +69,8 @@ if [[ " $* " != *" --no-offsite "* ]]; then
       else fail "offsite sha256 mismatch:$bad (old copies kept)"; fi
       sbcheck=(--ok -m "rsync + sha256 over the sub-account key")
     else fail "offsite rsync"; sbcheck=(--fail -m "rsync to the Storage Box failed (key login or box down)"); fi
-    # the Storage Box login, in the board's central login health (guy 12-15, #65/30): it alerts on fail or 2 silent days
-    "$HOME/.local/bin/board" login-check storagebox "${sbcheck[@]}" --every "1 day" >/dev/null 2>&1 || notes+=("login-check not recorded")
+    # the Storage Box login, in the resource-manager login-health register (guy 12-15, #65/30): it alerts on fail or 2 silent days
+    /usr/local/bin/login-check storagebox "${sbcheck[@]}" --every "1 day" >/dev/null 2>&1 || notes+=("login-check not recorded")
   else notes+=("offsite SKIPPED (no BACKUP_SB_* in .env yet)"); status=${status/ok/warn}; fi
 fi
 

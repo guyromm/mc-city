@@ -10,7 +10,7 @@ permissions.json as operator and applied with `permission reload`.
 
 And watches the one outside login that can expire unseen, the Xbox account behind the console listing: if
 ~/mcxb/logs/latest.log stops updating for 10 min or asks for a microsoft.com/link sign-in, it records
-`board login-check xbox --fail` (ok hourly otherwise); the board alerts (#65/30), I flag guy with --human (he signs in, never me).
+`login-check xbox --fail` (ok hourly otherwise); resource-manager alerts (#65/30/1), I flag guy with --human (he signs in, never me).
 """
 import json, os, re, socket, subprocess, sys, time
 from pathlib import Path
@@ -99,12 +99,12 @@ def xbox_problem():
     return None
 
 
-XBOX_REPORT = 3600   # board login-check period: ok once an hour, a change at once (board alerts on fail / 2x silence)
+XBOX_REPORT = 3600   # login-check period: ok once an hour, a change at once (resource-manager alerts on fail / 2x silence)
 
 
 def login_check(problem):
     """Report the Xbox login to the board's central login health (guy 12-15, #65/30); board does the alerting."""
-    cmd = ["board", "login-check", "xbox", "--fail" if problem else "--ok", "--every", "1 hour",
+    cmd = ["/usr/local/bin/login-check", "xbox", "--fail" if problem else "--ok", "--every", "1 hour",
            "-m", problem or "console listing session updating"]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
