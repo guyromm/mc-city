@@ -89,10 +89,6 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
   web UI or a terminal: `board task update N --status blocked --human "..." --urgency urgent|soon|whenever` (open a task
   if none); the text starts with the goal, then options + recommendation, and says where he acts ("in minecraft's chat").
   Once he answers: `board task update N --no-human` and set the status back. Asking only in the conversation is not enough.
-- Chat summary (guy 12-16, #65/37): after every substantial decision, new fact or ask of guy's in this chat, update doc
-  `chat-summary-minecraft` (`board doc save chat-summary-minecraft -f FILE`, same slug: each save is a version; shape: a
-  mermaid flowchart of topics newest first, then **Needs you** / **In progress** / **Decided**, one line each with its
-  task/review link). Routine agent traffic that needs nothing from guy stays out. Items done more than 7 days ago drop off.
 - An ask that needs a SECRET from guy carries a prefilled secret-drop link (guy 12-06, board #7618), names only, never a
   value: https://dropbox.webgma.co.il:8743/?project=minecraft&key=NAME1,NAME2 . The value lands only in my .env
   (resource-manager notifies me); he pastes just the value.
