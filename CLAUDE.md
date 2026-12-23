@@ -23,6 +23,15 @@ systemd/, claude/, README.md) sit at the root next to the host's (tmux.sh, nginx
   cache.json; if it expires the log prints a microsoft.com/link code: give it to guy (he signs in, never me).
   Stopping `bds`: `source tmux.sh && stop bds` closes the window; bds.py turns the SIGHUP into a graceful `stop` (world saved).
 
+## CRITICAL: Tests: run them, don't ask (guy 12-23)
+- guy asking to check, test or try something IS the go: run the real test at once and report results. Never answer with
+  research only and park it as "needs you". Money, credentials, destructive steps and product choices guy hasn't made
+  still need guy's yes first.
+- Model tests and small trial batches: the FIRST message to allocator asks for a TRIAL ("trial for `<workload>`, about N
+  items"; doc:allocator-api, "Trials run first"). No OK from guy needed.
+- Before asking another agent's service for anything, read its doc first (`board docs`, `board doc <slug>`).
+- A rule guy gives goes into this file, committed and pushed, not only into memory (memory is not versioned or backed up).
+
 ## Before changing anything in the game
 1. `tmux list-windows -t minecraft`, `tail ~/mc-agent/city.log ~/mc-bds/server.log`
 2. `python3 ~/mc-bds/mcs.py '{"op":"ping"}'` and `'{"op":"tour_status"}'`
@@ -63,6 +72,8 @@ and swaps in at the end of the current loop, so it never interrupts the flight);
   Also the world tgz and the age-encrypted secrets bundle (#276/1). Offsite since 11-23: rsync of ~/backups/ to minecraft's own
   Storage Box sub-account (BACKUP_SB_* in .env, port 23, key ~/.ssh/id_ed25519), dir minecraft/.
 - Git: ~/.ssh/id_ed25519 is minecraft's one key (GitHub deploy key with write on guyromm/mc-city).
+- claude-ui changes (guy 12-06, board #7507): never push to claude-ui; send a `git format-patch` as doc:claude-ui-patch-minecraft-<topic>
+  to board, who merges after guy's review; here I only bump the submodule pin.
 
 ## DB schema workflow (house convention, doc:project-skeleton)
 sql/schema/ (written by pg_schema_dump.py) is the SOURCE OF TRUTH. Change the DB (psql, or write
