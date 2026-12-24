@@ -27,11 +27,16 @@ prune_local() { [ -s "$3" ] || return 0
 
 # per-table row counts over every user schema the owner can see
 counts_sql="select coalesce(string_agg(format('%s.%s=%s', s, t, (xpath('/row/c/text()', query_to_xml(format('select count(*) c from %I.%I', s, t), false, true, '')))[1]::text), ' ' order by s, t), '') from (select schemaname s, tablename t from pg_tables where schemaname not in ('pg_catalog','information_schema')) x"
-src_counts=$(psql "$DBURI" -Atc "$counts_sql") || fail "count source"
-if pg_dump -Fc --no-owner "$DBURI" -f "$f.part" && mv "$f.part" "$f"; then
+# counts and dump from ONE exported snapshot, so a row written in between can't fail the restore test (#276/13)
+coproc SNAP { psql "$DBURI" -qAt -v ON_ERROR_STOP=1; }
+snap_pid=$SNAP_PID; snap=""; src_counts=""
+printf '%s\n' 'begin isolation level repeatable read read only;' 'select pg_export_snapshot();' >&"${SNAP[1]}"
+read -r -t 60 snap <&"${SNAP[0]}" && printf '%s;\n' "$counts_sql" >&"${SNAP[1]}" && read -r -t 300 src_counts <&"${SNAP[0]}" || fail "count source"
+if pg_dump -Fc --no-owner ${snap:+--snapshot="$snap"} "$DBURI" -f "$f.part" && mv "$f.part" "$f"; then
   chmod 600 "$f"; sha256sum "$f" | awk '{print $1}' > "$f.sha256"; echo "$src_counts" > "$f.counts"
   notes+=("dump $(basename "$f") $(du -h "$f" | cut -f1)")
 else rm -f "$f.part"; fail "pg_dump"; fi
+printf '%s\n' 'commit;' '\q' >&"${SNAP[1]}"; wait "$snap_pid" 2>/dev/null
 prune_local minecraft .dump "$f"
 
 # 1b. world
@@ -59,13 +64,21 @@ prune_local secrets .tar.gz.age "$s"
 # 2. offsite
 if [[ " $* " != *" --no-offsite "* ]]; then
   if [ -n "${BACKUP_SB_USER:-}" ] && [ -n "${BACKUP_SB_HOST:-}" ] && [ -f "$f" ]; then
-    # upload WITHOUT deleting; check today's files' sha256 on the box; only then mirror the local rotation (--delete)
+    # upload WITHOUT deleting; check today's files' sha256 on the box; only then rotate by the BOX'S OWN list (#276/13:
+    # an rsync --delete mirror from a rebuilt, empty host would wipe the offsite history)
     SSH=(ssh -p 23 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes); SB="$BACKUP_SB_USER@$BACKUP_SB_HOST"
     if rsync -a -e "${SSH[*]}" "$BK/" "$SB:minecraft/"; then
       bad=""; for x in "$f" "${w:-}" "$s"; do [ -s "$x" ] && [ -s "$x.sha256" ] || continue
         [ "$("${SSH[@]}" "$SB" "sha256sum minecraft/$(basename "$x")" | awk '{print $1}')" = "$(cat "$x.sha256")" ] || bad+=" $(basename "$x")"; done
       if [ -z "$bad" ]; then
-        rsync -a --delete -e "${SSH[*]}" "$BK/" "$SB:minecraft/" && notes+=("offsite ok (sha256 verified)") || fail "offsite rotation rsync"
+        source "$DIR/prune_offsite.sh"; BOX=("${SSH[@]}" -n "$SB"); pruned=1
+        # keep on the box what is kept locally, and never fewer than KEEP_DAYS copies (a rebuilt host has 1)
+        for k in "minecraft .dump $f" "world .tgz ${w:-}" "secrets .tar.gz.age $s"; do
+          read -r pre suf new <<<"$k"; [ -s "${new:-}" ] || continue
+          n=$(ls -1 "$BK"/"$pre"-*"$suf" | wc -l); (( n < KEEP_DAYS )) && n=$KEEP_DAYS
+          prune_offsite minecraft "$stamp" "$n" "$pre" "$suf" || pruned=0
+        done
+        [ "$pruned" = 1 ] && notes+=("offsite ok (sha256 verified)") || fail "offsite prune"
       else fail "offsite sha256 mismatch:$bad (old copies kept)"; fi
       sbcheck=(--ok -m "rsync + sha256 over the sub-account key")
     else fail "offsite rsync"; sbcheck=(--fail -m "rsync to the Storage Box failed (key login or box down)"); fi
