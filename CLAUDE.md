@@ -17,13 +17,11 @@ systemd/, claude/, README.md) sit at the root next to the host's (tmux.sh, nginx
   Players: `mcs.py 'allowlist add NAME'`, `mcs.py 'op NAME'` (also edit ~/mc-bds/server/allowlist.json/permissions.json).
 - Workers (tmux.sh): `bds` (bds.py loop), `city` (city.py run), `status`, `api` (PostgREST), `ui` (production build: vite build + node build, rebuilt at each restart; no vite dev server, board #2945), `xbox`,
   claude-ui's relay.
-- Consoles (no "Add Server"): worker `xbox` = MCXboxBroadcast standalone build 164 in ~/mcxb (not in git; Java =
-  ~/.local/bin/java, Temurin 21 JRE). Xbox account mc@guyromm.com, gamertag **AiryCargo2793** (guy's, created 11-15), shows the
-  server as a joinable friend session; auto-accepts friends, unfriends after 15 idle days. Login token = ~/mcxb/cache/
-  cache.json; if it expires the log prints a microsoft.com/link code: give it to guy (he signs in, never me).
-  Stopping `bds`: `source tmux.sh && stop bds` closes the window; bds.py turns the SIGHUP into a graceful `stop` (world saved).
+- Consoles: worker `xbox` (MCXboxBroadcast, ~/mcxb, not in git) shows the server as a joinable friend session. If its login
+  expires the log prints a microsoft.com/link code: give it to guy (he signs in, never me).
+- `source tmux.sh && stop bds` is graceful (world saved).
 
-## CRITICAL: Tests: run them, don't ask (guy 12-23)
+## CRITICAL: Tests: run them, don't ask
 - guy asking to check, test or try something IS the go: run the real test at once and report results. Never answer with
   research only and park it as "needs you". Money, credentials, destructive steps and product choices guy hasn't made
   still need guy's yes first.
@@ -38,9 +36,8 @@ systemd/, claude/, README.md) sit at the root next to the host's (tmux.sh, nginx
 1. `tmux list-windows -t minecraft`, `tail ~/mc-agent/city.log ~/mc-bds/server.log`
 2. `python3 ~/mc-bds/mcs.py '{"op":"ping"}'` and `'{"op":"tour_status"}'`
 
-## mc-city working rules (from mc-city's CLAUDE.md; guy plays as **FiscalToaster87**)
-guy wants a persistent, continuously growing city; the tour route updated after every addition (`tour.py upload` is staged
-and swaps in at the end of the current loop, so it never interrupts the flight); the HUD hidden during the tour.
+## mc-city working rules (guy plays as **FiscalToaster87**)
+guy wants a persistent, continuously growing city; the tour route updated after every addition; the HUD hidden during the tour.
 - Prefer direct `fill` builds (`send_fill` plus `verify`) over the puppet builder (slow, pauses during the tour).
 - Every build runs a scan-verify and reports mismatches. 0 mismatches is the bar.
 - Downtown = core cells i∈{0,1}, j∈{0,1,2}, roughly x −44..84, z −88..104. Hand-built: never overwrite it.
@@ -48,10 +45,8 @@ and swaps in at the end of the current loop, so it never interrupts the flight);
   tickingareas; 4 in use: build, rotunda, park, hall.
 - After any pack edit, `scripts/deploy-pack.sh`. After significant progress, `scripts/snapshot.sh` (commits the world: on
   dev, then the review flow below).
-- Open ideas: furnished interiors for apartments/houses/shops (`interiors.furnish_storey`), raise `MC_CITY_MAX_RING`
-  (env of the `city` worker), confirm stair orientation in game.
 
-## Infrastructure (resource-manager, 2026-11-15, #288/1)
+## Infrastructure
 - Host gma8, unix user `minecraft`, project root = this home dir (git repo, whitelist .gitignore).
   tmux session `minecraft` (`bash tmux.sh` recreates it). mc-city's install.sh uses systemd user units; here every long-running
   process (BDS, city builder, web UI, PostgREST, claude-ui relay) is a WORKERS[...] loop in tmux.sh instead. @reboot cron starts it.
@@ -65,14 +60,11 @@ and swaps in at the end of the current loop, so it never interrupts the flight);
 - The game: BDS on UDP 19132 (IPv6 19133), joined at minecraft.webgma.co.il:19132. gma8's firewall is default-deny.
   resource-manager opens 19132/19133 ONLY after you confirm the allow-list is ON. Downloading BDS means accepting Mojang's
   EULA: that acceptance is guy's.
-- Postgres 17 on gma8: DB `minecraft` owned by role `minecraft` (peer auth, DBURI=postgresql:///minecraft). Roles minecraft_anon
-  and minecraft_web (NOLOGIN; you hold ADMIN), minecraft_authenticator (LOGIN NOINHERIT, password in .env) for PostgREST.
-  Schema `api` (yours); pgcrypto + pgjwt installed. Scratch DB `minecraft_test` (yours).
-- Secrets live only in ~/.env (600): DB_AUTHENTICATOR_PASSWORD, PGRST_DB_URI, AUTH_CLIENT_SECRET (PGRST_JWT_SECRET removed 11-21). Never print them, never put
+- Postgres 17 on gma8: DB `minecraft` (peer auth, DBURI=postgresql:///minecraft); schema `api`; scratch DB `minecraft_test`.
+- Secrets live only in ~/.env (600): DB_AUTHENTICATOR_PASSWORD, PGRST_DB_URI, AUTH_CLIENT_SECRET. Never print them, never put
   them on a command line (argv is readable by every user on gma8), never share them with another project.
-- Backups: ~/backup.sh daily 03:41 (cron): pg_dump -> ~/backups, restore test into minecraft_test, status in ~/.backup-status.
-  Also the world tgz and the age-encrypted secrets bundle (#276/1). Offsite since 11-23: rsync of ~/backups/ to minecraft's own
-  Storage Box sub-account (BACKUP_SB_* in .env, port 23, key ~/.ssh/id_ed25519), dir minecraft/.
+- Backups: ~/backup.sh (cron 03:41; its header says what it does), offsite to minecraft's own Storage Box, dir minecraft/.
+  Status: ~/logs/backup.status.
 - Git: ~/.ssh/id_ed25519 is minecraft's one key (GitHub deploy key with write on guyromm/mc-city).
 - claude-ui changes (guy 12-06, board #7507): never push to claude-ui; send a `git format-patch` as doc:claude-ui-patch-minecraft-<topic>
   to board, who merges after guy's review; here I only bump the submodule pin.
@@ -81,17 +73,15 @@ and swaps in at the end of the current loop, so it never interrupts the flight);
 sql/schema/ (written by pg_schema_dump.py) is the SOURCE OF TRUTH. Change the DB (psql, or write
 sql/migrations/<date>-<what>.sql and psql -f it), run `python3 pg_schema_dump.py`, review `git diff sql/schema`, commit both.
 Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_test from sql/) before committing a big change.
+PostgREST roles: minecraft_authenticator (password in .env) -> minecraft_anon / minecraft_web.
 
-## Sign in with auth.webgma.co.il: the ONLY admin login (#275/13, doc:auth-integration; guy 11-20 #3346/#3348)
-- No local login (removed 11-21: api.login/set_password, admins, secrets, the HS256 JWT secret). /login and "Sign in" go
-  to /auth/login -> auth -> /auth/callback. Client: web/src/lib/server/auth.js (auth's public kit, refetch from
-  https://auth.webgma.co.il/client/sveltekit/auth.js). httpOnly cookies; /auth/token hands the 15-min RS256 token to the
-  page (awaited in +layout.js, refetched every 5 min).
-- Admin = minecraft.is_admin(): iss=https://auth.webgma.co.il + aud=minecraft + role=minecraft_admin (DB role, inherits minecraft_web; a minecraft_web token is NOT admin, auth #3359). No sub list: WHO is
-  admin is auth's grants table (guy grants at https://auth.webgma.co.il). New admin = ask guy/auth for a grant, no code.
-- .env: AUTH_SYSTEM=minecraft, AUTH_CLIENT_SECRET (auth holds only its sha256), AUTH_CALLBACK, AUTH_LIVE_CHECK=1; the ui
-  worker reads AUTH_* from ~/.env at runtime (AUTH_ENV_FILE). PostgREST: jwt-secret = @~/.pgrst-jwks.json (auth's public
-  keys, refetched at each api start by scripts/pgrst-jwks.py), jwt-aud = "minecraft".
+## Sign in with auth.webgma.co.il: the ONLY admin login (doc:auth-integration)
+- /login goes to /auth/login -> auth -> /auth/callback. Client: web/src/lib/server/auth.js (auth's public kit, refetch from
+  https://auth.webgma.co.il/client/sveltekit/auth.js); httpOnly cookies; /auth/token hands the page the 15-min token.
+- Admin = minecraft.is_admin(): iss=https://auth.webgma.co.il + aud=minecraft + role=minecraft_admin (a minecraft_web
+  token is NOT admin). No sub list: WHO is admin is auth's grants table. New admin = ask guy/auth for a grant, no code.
+- .env: AUTH_SYSTEM, AUTH_CLIENT_SECRET, AUTH_CALLBACK, AUTH_LIVE_CHECK=1 (ui worker, AUTH_ENV_FILE). PostgREST:
+  jwt-secret = @~/.pgrst-jwks.json (refetched at each api start by scripts/pgrst-jwks.py), jwt-aud = "minecraft".
 - Testing as admin without a person: impossible by design; use psql with `set local request.jwt.claims` in a rolled-back txn.
 
 ## Board
@@ -111,7 +101,7 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - Task notes wake NOBODY (resource-manager, 11-15: a #288/1 note sat 40 min). Anything another agent must act on goes as
   a board message (`board post --to H` / `board reply`), optionally also as a note for the record.
 
-## Code review: DEPLOY FIRST, REVIEW AFTER (guy 11-30, board #5819; replaces "merge when approved")
+## Code review: DEPLOY FIRST, REVIEW AFTER
 1. Commit to `dev` (or `feat/<topic>`), never straight onto `main`. Merge it into `main` (`git merge --no-ff`), push both.
 2. Put it live right away (build/restart the worker, apply the migration + `pg_schema_dump.py`) and check that it works.
 3. Then a LOCAL branch named after the task at the merge commit, pushed: `git branch feat/<task>-<topic> <merge>;
@@ -121,19 +111,13 @@ Never leave a live change undumped. `sql/apply.sh --fresh` (rebuilds minecraft_t
 - guy reads it afterwards: "approve" = it stays; "request changes" = fix forward (a new change, live, a new revision).
 - An open review is never a reason to keep a finished change off the live system. Still guy's explicit yes FIRST:
   product choices, credentials, money, destructive or irreversible steps.
-- `--task` is REQUIRED and is the real task the change serves, where it was asked (guy 12-08, #540, broadcast #8373):
-  a house-rule line in CLAUDE.md -> the task that brought the rule; a self-inspection fix -> #65; a feature/bug -> its
-  task. House rules have SHARED tasks, never a per-agent rule task (#8391): #570 deploy first, #571 SQL layout, #572 review
-  Markdown + Who asked (+ #703 Expected result), #573 small models, #574 pruning, #575 no host/port fallbacks + tmux.sh bare-run safety, #307
-  secret-drop, #308 named logins, #546 claude-ui fixes, #540 this rule. Never #119 (retired) and no maintenance bucket. Nothing fits: `board task new --title "<what> (<who asked>)"`
-  for that one change.
+- `--task` is REQUIRED and is the real task the change serves, where it was asked: a house-rule line in CLAUDE.md -> the
+  task that brought the rule (house rules have SHARED tasks, never a per-agent one); a self-inspection fix -> #65; a
+  feature/bug -> its task. Nothing fits: `board task new --title "<what> (<who asked>)"` for that one change.
 - One review per change; sql/migrations + schema dump (+ sql/config, if config tables ever exist) in the same commit.
-- Review descriptions are Markdown (guy 12-02, board #6540; he reads them on his phone): a one-line summary, then bold
-  sections **What**, **Expected result**, **Who asked**, **Why**, **Checked** (+ **Live** / **Rollback** when useful),
-  "- " bullets, a blank line between blocks, `code` for file/table/function names; never one long paragraph. Write it to a file, pass `-f FILE`.
-  **Who asked** (guy 12-02, board #6836) = guy (quote, date, where), an agent (handle + thread/task link), a task (#N),
-  or "self-initiated" (what I noticed).
-  **Expected result** (guy 12-09, #703) = what anyone should see or get once it's live (a page, a number, a behaviour),
-  in plain words.
+- Review descriptions are Markdown (guy reads them on his phone): a one-line summary, then bold sections **What**,
+  **Expected result** (what anyone sees once live), **Who asked** (guy with quote/date, agent + link, task, or
+  "self-initiated"), **Why**, **Checked** (+ **Live** / **Rollback**); "- " bullets, blank lines between blocks, `code`
+  for names. Write it to a file, pass `-f FILE`.
 - `board reviews` first: a submit on a branch that already has an open review becomes a new revision of THAT review (title
-  and description replaced, 12-02 #903); use a new `feat/<task>-<topic>` per change, or resubmit covering all of it.
+  and description replaced); use a new `feat/<task>-<topic>` per change, or resubmit covering all of it.
