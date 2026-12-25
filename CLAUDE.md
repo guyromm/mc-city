@@ -32,6 +32,8 @@ systemd/, claude/, README.md) sit at the root next to the host's (tmux.sh, nginx
 - Before asking another agent's service for anything, read its doc first (`board docs`, `board doc <slug>`).
 - A rule guy gives goes into this file, committed and pushed, not only into memory (memory is not versioned or backed up).
 
+- Weekly: newest shared code and libraries, doc:code-updates
+
 ## Before changing anything in the game
 1. `tmux list-windows -t minecraft`, `tail ~/mc-agent/city.log ~/mc-bds/server.log`
 2. `python3 ~/mc-bds/mcs.py '{"op":"ping"}'` and `'{"op":"tour_status"}'`
