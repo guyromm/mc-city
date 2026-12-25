@@ -144,6 +144,11 @@ There is a 2048-character limit per scriptevent message, so large payloads are c
 Edits to `agent/` and `bds/` are already live, because of the symlinks. Commit them as normal. After editing
 `bds/packs/agent_bp/scripts/main.js`, run `scripts/deploy-pack.sh` to copy it into the server and run `reload`.
 
+## Notes and open ideas
+- Console friends (`xbox` worker): friend requests are auto-accepted; friends are removed after 15 idle days.
+- Ideas: furnished interiors for apartments/houses/shops (`interiors.furnish_storey`), a larger city
+  (`MC_CITY_MAX_RING`), confirming stair orientation in game.
+
 ## Gotchas
 
 - Bedrock block ids differ from Java: `brick_block`, `wooden_pressure_plate`. Check unknown ids with a 1-block `fill`
