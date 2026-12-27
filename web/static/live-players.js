@@ -1,16 +1,17 @@
 // Live player markers on the uNmINeD map (/map/index.html; scripts/render-map.sh injects this script).
 // Polls PostgREST api.server_players (admins only: minecraft.is_admin(), the status worker refreshes it every ~5 s)
-// with the site's admin token from localStorage. Signed-out viewers see no players and no requests beyond one 401.
+// with the token /auth/token hands to the signed-in site. Signed-out viewers make one /auth/token request per tab
+// showing, and no others.
 (() => {
-  const KEY = 'minecraft_admin', EVERY = 5000, IDLE = 30000;
-  let layer = null, timer = null;
+  const EVERY = 5000, IDLE = 30000;
+  let layer = null, timer = null, held = null;
 
-  function token() {
-    try {
-      const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      const c = JSON.parse(atob(s.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-      return c.exp && c.exp * 1000 < Date.now() ? null : s.token;
-    } catch { return null; }
+  const expiry = (t) => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000; } catch { return 0; } };
+  async function token() {
+    if (held && expiry(held) - Date.now() > 60000) return held;
+    const r = await fetch('/auth/token', { cache: 'no-store' });
+    held = r.ok ? (await r.json()).token : null;
+    return held;
   }
 
   function draw(players) {
@@ -29,11 +30,11 @@
   }
 
   async function tick() {
-    const tok = token();
-    if (!tok) { if (layer) draw([]); timer = setTimeout(tick, IDLE); return; }
     try {
+      const tok = await token();
+      if (!tok) { if (layer) draw([]); return; } // signed out: ask again when the tab is next shown
       const r = await fetch('/rest/server_players', { headers: { authorization: 'Bearer ' + tok } });
-      if (r.ok) draw(await r.json());
+      if (r.ok) draw(await r.json()); else held = null;
       timer = setTimeout(tick, r.ok ? EVERY : IDLE);
     } catch { timer = setTimeout(tick, IDLE); }
   }
