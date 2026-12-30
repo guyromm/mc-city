@@ -2,7 +2,8 @@
 """Poll the mc-city control API (127.0.0.1:8767) and keep minecraft.server_status current for the web UI.
 
 Runs forever, one check every STATUS_EVERY seconds (default 5, for the live player map); exits non-zero on a DB error so the tmux loop
-restarts it. A dead BDS is not an error: it is written as online=false.
+restarts it. A dead BDS is not an error: it is written as online=false, and after DOWN_AFTER s the Claude pane is told (once
+per outage).
 
 Also keeps the operators: BDS keys permissions.json by xuid, known only once a player has connected, so every name in
 MC_OPERATORS (comma-separated, from .env) that shows up in a "Player connected: NAME, xuid: X" line is written into
@@ -25,6 +26,7 @@ SERVER_LOG = HOME / "mc-bds/server.log"
 PERMS = HOME / "mc-bds/server/permissions.json"
 XBOX_LOG = HOME / "mcxb/logs/latest.log"
 XBOX_STALE = 600   # MCXboxBroadcast logs "Updated session!" every ~30 s; 10 min of silence = the console listing is down
+DOWN_AFTER = 300   # a restart or a deploy takes well under this
 OPERATORS = {n.strip().lower() for n in os.environ.get("MC_OPERATORS", "").split(",") if n.strip()}
 
 
@@ -114,6 +116,26 @@ def login_check(problem):
         print("login-check failed:", e, flush=True); return False
 
 
+def tell_claude(msg):
+    """notify_claude from tmux.sh, as backup.sh does."""
+    try:
+        r = subprocess.run(["bash", "-c", 'source "$1" >/dev/null && notify_claude "$2"', "notify",
+                            str(Path(__file__).resolve().parent.parent / "tmux.sh"), msg], timeout=30)
+        return r.returncode == 0
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("notify failed:", e, flush=True); return False
+
+
+def watch_down(online, off_since, told, now):
+    """Return the new (off_since, told)."""
+    if online:
+        return None, False
+    off_since = off_since or now
+    if not told and now - off_since >= DOWN_AFTER:
+        told = tell_claude("game server offline for 5 min (no ping on 127.0.0.1:8767): see ~/mc-bds/server.log and window w-bds")
+    return off_since, told
+
+
 def check():
     try:
         ping, players, tour = mcs({"op": "ping"}, {"op": "players"}, {"op": "tour_status"})
@@ -126,8 +148,10 @@ def check():
 def main():
     with psycopg.connect(os.environ["DBURI"], autocommit=True) as db:  # no fallback: a missing DBURI fails loudly
         last_slow, ver, xbox_last, xbox_sent = 0.0, None, "unset", 0.0
+        off_since, told = None, False
         while True:
             st = check()
+            off_since, told = watch_down(st["online"], off_since, told, time.time())
             if time.time() - last_slow >= SLOW:      # these read up to 2 MB of server.log
                 sync_operators(); ver = version() or ver; last_slow = time.time()
                 xp = xbox_problem()                  # report a change at once, otherwise hourly
