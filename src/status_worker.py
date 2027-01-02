@@ -25,8 +25,12 @@ PROPS = HOME / "mc-bds/server/server.properties"
 SERVER_LOG = HOME / "mc-bds/server.log"
 PERMS = HOME / "mc-bds/server/permissions.json"
 XBOX_LOG = HOME / "mcxb/logs/latest.log"
+XBOX_OUT = HOME / "logs/xbox.log"   # the worker's own copy: latest.log is rotated at midnight
 XBOX_STALE = 600   # MCXboxBroadcast logs "Updated session!" every ~30 s; 10 min of silence = the console listing is down
 DOWN_AFTER = 300   # a restart or a deploy takes well under this
+DOWN_MSG = "game server offline for 5 min (no ping on 127.0.0.1:8767): see ~/mc-bds/server.log and window w-bds"
+SIGNAL_MSG = ("Xbox friend session: NetherNet signalling failed and has not restarted for 5 min, so nobody can join through it: "
+              "source ~/tmux.sh; stop xbox; start xbox")
 OPERATORS = {n.strip().lower() for n in os.environ.get("MC_OPERATORS", "").split(",") if n.strip()}
 
 
@@ -101,6 +105,16 @@ def xbox_problem():
     return None
 
 
+def signaling_dead():
+    """The join signalling can fail while "Updated session!" goes on: true if the last failure has no start after it."""
+    try:
+        with XBOX_OUT.open("rb") as f:
+            f.seek(max(0, XBOX_OUT.stat().st_size - 2_000_000)); tail = f.read()
+    except OSError:
+        return False   # a missing log is xbox_problem()'s business
+    return tail.rfind(b"Failed to start NetherNet signaling") > tail.rfind(b"NetherNet signaling started")
+
+
 XBOX_REPORT = 3600   # login-check period: ok once an hour, a change at once (resource-manager alerts on fail / 2x silence)
 
 
@@ -126,13 +140,13 @@ def tell_claude(msg):
         print("notify failed:", e, flush=True); return False
 
 
-def watch_down(online, off_since, told, now):
+def watch_down(online, off_since, told, now, msg=DOWN_MSG):
     """Return the new (off_since, told)."""
     if online:
         return None, False
     off_since = off_since or now
     if not told and now - off_since >= DOWN_AFTER:
-        told = tell_claude("game server offline for 5 min (no ping on 127.0.0.1:8767): see ~/mc-bds/server.log and window w-bds")
+        told = tell_claude(msg)
     return off_since, told
 
 
@@ -149,11 +163,13 @@ def main():
     with psycopg.connect(os.environ["DBURI"], autocommit=True) as db:  # no fallback: a missing DBURI fails loudly
         last_slow, ver, xbox_last, xbox_sent = 0.0, None, "unset", 0.0
         off_since, told = None, False
+        sig_since, sig_told = None, False
         while True:
             st = check()
             off_since, told = watch_down(st["online"], off_since, told, time.time())
             if time.time() - last_slow >= SLOW:      # these read up to 2 MB of server.log
                 sync_operators(); ver = version() or ver; last_slow = time.time()
+                sig_since, sig_told = watch_down(not signaling_dead(), sig_since, sig_told, time.time(), SIGNAL_MSG)
                 xp = xbox_problem()                  # report a change at once, otherwise hourly
                 if (xp != xbox_last or time.time() - xbox_sent >= XBOX_REPORT) and login_check(xp):
                     if xp != xbox_last: print("xbox:", xp or "ok", flush=True)
